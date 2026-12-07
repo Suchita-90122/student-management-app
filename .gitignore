@@ -27,3 +27,4 @@ server/node_modules/
 server/students.db
 .env
 server/.env
+src/App-backup.jsx
