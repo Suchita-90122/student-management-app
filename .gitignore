@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Backend local files
+server/node_modules/
+server/students.db
+.env
+server/.env

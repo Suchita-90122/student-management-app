@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from "react";
-
 import {
   Users,
   UserPlus,
@@ -14,6 +13,12 @@ import {
 import StudentForm from "./components/StudentForm";
 import StudentTable from "./components/StudentTable";
 import StatsCards from "./components/StatsCards";
+import {
+  getStudents,
+  addStudent,
+  updateStudent,
+  deleteStudent,
+} from "./api";
 
 import "./App.css";
 
@@ -26,139 +31,79 @@ const initialForm = {
 };
 
 function App() {
-  const [students, setStudents] = useState(() => {
-    try {
-      const savedStudents = localStorage.getItem("students");
-      const parsedStudents = savedStudents
-        ? JSON.parse(savedStudents)
-        : [];
-
-      return Array.isArray(parsedStudents) ? parsedStudents : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [students, setStudents] = useState([]);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState("");
 
-  // Save students to LocalStorage
+  async function loadStudents() {
+    try {
+      const data = await getStudents();
+      setStudents(data.students || []);
+      setApiError("");
+    } catch (error) {
+      setApiError(
+        error.message || "Unable to load students. Check the backend and database."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
-    localStorage.setItem("students", JSON.stringify(students));
-  }, [students]);
+    loadStudents();
+  }, []);
 
-  // Handle form changes
   function handleChange(event) {
     const { name, value } = event.target;
 
-    setFormData((previousData) => ({
-      ...previousData,
+    setFormData((previous) => ({
+      ...previous,
       [name]: value,
     }));
 
-    setErrors((previousErrors) => ({
-      ...previousErrors,
+    setErrors((previous) => ({
+      ...previous,
       [name]: "",
     }));
   }
 
-  // Validate form
   function validateForm() {
     const newErrors = {};
 
     if (!formData.name.trim()) {
-      newErrors.name = "Full name is required.";
+      newErrors.name = "Name is required.";
     }
 
     if (!formData.email.trim()) {
-      newErrors.email = "Email address is required.";
-    } else if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())
-    ) {
+      newErrors.email = "Email is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = "Enter a valid email address.";
     }
 
-    if (!/^\d{10}$/.test(formData.phone.trim())) {
+    if (!formData.phone.trim()) {
+      newErrors.phone = "Phone number is required.";
+    } else if (!/^\d{10}$/.test(formData.phone.trim())) {
       newErrors.phone = "Enter a valid 10-digit phone number.";
     }
 
-    if (!formData.course) {
-      newErrors.course = "Please select a course.";
+    if (!formData.course.trim()) {
+      newErrors.course = "Course is required.";
     }
 
     if (!formData.year) {
-      newErrors.year = "Please select an academic year.";
+      newErrors.year = "Year is required.";
     }
 
-    return newErrors;
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   }
 
-  // Register or update student
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    const validationErrors = validateForm();
-
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      setMessage("");
-      return;
-    }
-
-    const cleanedData = {
-      ...formData,
-      name: formData.name.trim(),
-      email: formData.email.trim().toLowerCase(),
-      phone: formData.phone.trim(),
-    };
-
-    // Check duplicate email
-    const emailExists = students.some(
-      (student) =>
-        student.email.toLowerCase() === cleanedData.email &&
-        student.id !== editingId
-    );
-
-    if (emailExists) {
-      setErrors({
-        email: "This email is already registered.",
-      });
-      setMessage("");
-      return;
-    }
-
-    if (editingId !== null) {
-      setStudents((previousStudents) =>
-        previousStudents.map((student) =>
-          student.id === editingId
-            ? { ...student, ...cleanedData }
-            : student
-        )
-      );
-
-      setMessage("Student updated successfully!");
-    } else {
-      const newStudent = {
-        id: Date.now(),
-        ...cleanedData,
-      };
-
-      setStudents((previousStudents) => [
-        ...previousStudents,
-        newStudent,
-      ]);
-
-      setMessage("Student registered successfully!");
-    }
-
-    resetForm();
-  }
-
-  // Reset form
   function resetForm() {
     setFormData(initialForm);
     setErrors({});
@@ -166,23 +111,21 @@ function App() {
     setShowForm(false);
   }
 
-  // Open registration form
   function handleAddStudent() {
-    setMessage("");
     setFormData(initialForm);
     setErrors({});
     setEditingId(null);
+    setMessage("");
     setShowForm(true);
   }
 
-  // Edit student
   function handleEdit(student) {
     setFormData({
-      name: student.name,
-      email: student.email,
-      phone: student.phone,
-      course: student.course,
-      year: student.year,
+      name: student.name || "",
+      email: student.email || "",
+      phone: String(student.phone || ""),
+      course: student.course || "",
+      year: String(student.year || ""),
     });
 
     setEditingId(student.id);
@@ -191,132 +134,154 @@ function App() {
     setShowForm(true);
   }
 
-  // Delete student
-  function handleDelete(id) {
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    if (!validateForm()) return;
+
+    const cleanedData = {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      phone: formData.phone.trim(),
+      course: formData.course.trim(),
+      year: formData.year,
+    };
+
+    try {
+      setApiError("");
+
+      if (editingId !== null) {
+        await updateStudent(editingId, cleanedData);
+        setMessage("Student updated successfully!");
+      } else {
+        await addStudent(cleanedData);
+        setMessage("Student added successfully!");
+      }
+
+      await loadStudents();
+      resetForm();
+    } catch (error) {
+      setApiError(error.message || "Unable to save student.");
+
+      if (error.message?.toLowerCase().includes("email")) {
+        setErrors({ email: error.message });
+      }
+    }
+  }
+
+  async function handleDelete(id) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this student?"
     );
 
     if (!confirmed) return;
 
-    setStudents((previousStudents) =>
-      previousStudents.filter((student) => student.id !== id)
-    );
-
-    setMessage("Student deleted successfully!");
+    try {
+      setApiError("");
+      await deleteStudent(id);
+      await loadStudents();
+      setMessage("Student deleted successfully!");
+    } catch (error) {
+      setApiError(error.message || "Unable to delete student.");
+    }
   }
 
-  // Search students
   const searchTerm = search.trim().toLowerCase();
 
   const filteredStudents = students.filter((student) => {
     return (
-      student.name.toLowerCase().includes(searchTerm) ||
-      student.email.toLowerCase().includes(searchTerm) ||
-      student.course.toLowerCase().includes(searchTerm)
+      String(student.name || "").toLowerCase().includes(searchTerm) ||
+      String(student.email || "").toLowerCase().includes(searchTerm) ||
+      String(student.course || "").toLowerCase().includes(searchTerm)
     );
   });
 
-  // Count unique courses
   const totalCourses = new Set(
     students.map((student) => student.course)
   ).size;
 
   return (
     <div className="app-container">
-
-      {/* Sidebar */}
       <aside className="sidebar">
         <div className="logo">
-          <GraduationCap size={30} />
+          <GraduationCap size={28} />
           <h2>StudentHub</h2>
         </div>
 
         <nav className="sidebar-nav">
-          <a href="#dashboard" className="nav-item active">
+          <a href="#" className="active">
             <LayoutDashboard size={19} />
             Dashboard
           </a>
 
-          <a href="#students" className="nav-item">
+          <a href="#students">
             <Users size={19} />
             Students
           </a>
 
-          <a href="#courses" className="nav-item">
+          <a href="#courses">
             <BookOpen size={19} />
             Courses
           </a>
 
-          <a href="#settings" className="nav-item">
+          <a href="#settings">
             <Settings size={19} />
             Settings
           </a>
         </nav>
-
-        <div className="sidebar-footer">
-          <p>Student Management System</p>
-          <span>Version 1.0</span>
-        </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="main-content" id="dashboard">
-
-        {/* Header */}
+      <main className="main-content">
         <header className="topbar">
           <div>
-            <h1>Dashboard</h1>
-            <p>Manage your student records efficiently.</p>
+            <h1>Student Dashboard</h1>
+            <p>Manage your student records in one place.</p>
           </div>
 
-          <button
-            className="add-button"
-            onClick={handleAddStudent}
-          >
+          <button className="add-student-btn" onClick={handleAddStudent}>
             <UserPlus size={18} />
             Add Student
           </button>
         </header>
 
-        {/* Statistics */}
-        <StatsCards
-          totalStudents={students.length}
-          totalCourses={totalCourses}
-          matchingRecords={filteredStudents.length}
-        />
+        {apiError && (
+          <div className="error-message">
+            {apiError}
+          </div>
+        )}
 
-        {/* Success Message */}
         {message && (
           <div className="success-message">
             {message}
           </div>
         )}
 
-        {/* Registration Form */}
+        <StatsCards
+          totalStudents={students.length}
+          totalCourses={totalCourses}
+          matchingRecords={filteredStudents.length}
+        />
+
         {showForm && (
           <StudentForm
             formData={formData}
             errors={errors}
-            editingId={editingId}
             onChange={handleChange}
             onSubmit={handleSubmit}
             onCancel={resetForm}
+            editingId={editingId}
           />
         )}
 
-        {/* Student Records */}
         <section className="students-section" id="students">
-
-          <div className="section-heading">
+          <div className="section-header">
             <div>
               <h2>Student Records</h2>
-              <p>View and manage registered students.</p>
+              <p>View, search, edit, and manage students.</p>
             </div>
 
             <div className="search-box">
               <Search size={18} />
-
               <input
                 type="text"
                 placeholder="Search students..."
@@ -326,12 +291,15 @@ function App() {
             </div>
           </div>
 
-          <StudentTable
-            students={filteredStudents}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-          />
-
+          {loading ? (
+            <p>Loading student records...</p>
+          ) : (
+            <StudentTable
+              students={filteredStudents}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+            />
+          )}
         </section>
       </main>
     </div>

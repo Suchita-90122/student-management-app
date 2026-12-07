@@ -1,16 +1,124 @@
-# React + Vite
+\# Student Management System
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
-Currently, two official plugins are available:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+A full-stack web application to manage student records.
 
-## React Compiler
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
 
-## Expanding the Oxlint configuration
+\## Features
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+\- Add and register students
+
+\- View student records
+
+\- Edit student details
+
+\- Delete student records
+
+\- Search by name, email, and course
+
+\- Dashboard statistics
+
+\- Form validation
+
+
+
+\## Technology Stack
+
+
+
+\*\*Frontend:\*\* React, Vite, CSS
+
+
+
+\*\*Backend:\*\* Node.js, Express.js, REST API
+
+
+
+\*\*Database:\*\* SQLite using sql.js
+
+
+
+\## Project Setup
+
+
+
+\### Frontend
+
+```bash
+
+npm install
+
+npm run dev
+
+```
+
+
+
+\### Backend
+
+Open another terminal:
+
+```bash
+
+cd server
+
+npm install
+
+npm start
+
+```
+
+
+
+Frontend: http://localhost:5173
+
+
+
+Backend: http://localhost:5000
+
+
+
+\## API Endpoints
+
+
+
+| Method | Endpoint | Description |
+
+|---|---|---|
+
+| GET | /api/health | Server health |
+
+| GET | /api/students | View students |
+
+| POST | /api/students | Add student |
+
+| PUT | /api/students/:id | Update student |
+
+| DELETE | /api/students/:id | Delete student |
+
+
+
+\## Production Build
+
+```bash
+
+npm run build
+
+```
+
+
+
+\## Database
+
+Student records are stored locally using SQLite.
+
+
+
+\## Project Status
+
+Frontend and backend implemented. Student CRUD operations and production build tested locally.
+
+
+
